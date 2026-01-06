@@ -1,0 +1,841 @@
+<!DOCTYPE html>
+<html lang="zh-HK">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>SmartBusiness+ 智能會計 v3.0</title>
+    
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Chart.js -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <!-- FontAwesome -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <!-- Google Fonts -->
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700&family=Quicksand:wght@500;700&display=swap" rel="stylesheet">
+
+    <style>
+        body { 
+            font-family: 'Quicksand', 'Noto Sans TC', sans-serif; 
+            background-color: #FDF8F6;
+            color: #4A4A4A;
+            -webkit-tap-highlight-color: transparent;
+        }
+        .hide-scrollbar::-webkit-scrollbar { display: none; }
+        .hide-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+        .card-shadow { box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.05), 0 8px 10px -6px rgba(0, 0, 0, 0.01); }
+        .cute-btn { transition: all 0.2s; box-shadow: 0 4px 0 #e5e7eb; }
+        .cute-btn:active { transform: translateY(4px); box-shadow: 0 0 0 #e5e7eb; }
+        .cute-btn-primary { box-shadow: 0 4px 0 #92400e; }
+        .cute-btn-primary:active { box-shadow: 0 0 0 #92400e; }
+        
+        /* 掃描動畫 */
+        @keyframes scan {
+            0% { top: 0%; opacity: 0; }
+            10% { opacity: 1; }
+            90% { opacity: 1; }
+            100% { top: 100%; opacity: 0; }
+        }
+        .scan-line {
+            position: absolute;
+            width: 100%;
+            height: 4px;
+            background: #3B82F6;
+            box-shadow: 0 0 10px #3B82F6;
+            animation: scan 2s linear infinite;
+            z-index: 20;
+        }
+        .report-table th { background-color: #FFF7ED; color: #9A3412; padding: 10px; text-align: left; font-size: 0.85rem; }
+        .report-table td { padding: 10px; border-bottom: 1px solid #F3F4F6; font-size: 0.9rem; }
+        .report-table tr:last-child td { border-bottom: none; font-weight: bold; }
+        
+        /* 智能規則標籤動畫 */
+        @keyframes popIn {
+            0% { transform: scale(0.8); opacity: 0; }
+            100% { transform: scale(1); opacity: 1; }
+        }
+        .smart-tag { animation: popIn 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275); }
+    </style>
+</head>
+<body class="pb-24 md:pb-0 md:pl-64 transition-all duration-300">
+
+    <!-- 桌面側邊導航 -->
+    <aside class="fixed left-0 top-0 h-full w-64 bg-white border-r border-orange-100 hidden md:flex flex-col z-30 card-shadow">
+        <div class="p-6 flex items-center gap-3">
+            <div class="w-10 h-10 bg-orange-100 rounded-xl flex items-center justify-center text-orange-600 text-xl">
+                <i class="fa-solid fa-shapes"></i>
+            </div>
+            <h1 class="text-xl font-bold text-gray-800 tracking-tight">SmartBusiness<span class="text-orange-500">+</span></h1>
+        </div>
+        <nav class="flex-1 px-4 space-y-2 mt-4">
+            <button onclick="switchView('dashboard')" class="nav-item w-full text-left px-4 py-3 rounded-xl hover:bg-orange-50 text-gray-600 font-bold transition flex items-center gap-3 active-nav">
+                <i class="fa-solid fa-chart-pie w-6"></i> 概覽儀表板
+            </button>
+            <button onclick="switchView('accounts')" class="nav-item w-full text-left px-4 py-3 rounded-xl hover:bg-orange-50 text-gray-600 font-bold transition flex items-center gap-3">
+                <i class="fa-solid fa-building-columns w-6"></i> 銀行與資產
+            </button>
+            <button onclick="switchView('reports')" class="nav-item w-full text-left px-4 py-3 rounded-xl hover:bg-orange-50 text-gray-600 font-bold transition flex items-center gap-3">
+                <i class="fa-solid fa-file-invoice-dollar w-6"></i> 財務報表 (HK)
+            </button>
+            <button onclick="switchView('settings')" class="nav-item w-full text-left px-4 py-3 rounded-xl hover:bg-orange-50 text-gray-600 font-bold transition flex items-center gap-3">
+                <i class="fa-solid fa-wand-magic-sparkles w-6"></i> 智能規則設定
+            </button>
+        </nav>
+        <div class="p-4">
+            <div class="bg-orange-50 rounded-2xl p-4 text-center">
+                <i class="fa-solid fa-robot text-3xl text-orange-400 mb-2"></i>
+                <p class="text-xs text-orange-800 font-bold">AI 助手待命中</p>
+            </div>
+        </div>
+    </aside>
+
+    <!-- 頂部控制欄 -->
+    <header class="sticky top-0 z-20 bg-white/80 backdrop-blur-md border-b border-orange-100 px-5 py-4 flex justify-between items-center">
+        <div class="md:hidden flex items-center gap-2">
+            <div class="w-8 h-8 bg-orange-100 rounded-lg flex items-center justify-center text-orange-600">
+                <i class="fa-solid fa-shapes"></i>
+            </div>
+            <span class="font-bold text-lg">SmartBusiness+</span>
+        </div>
+        <div class="flex items-center gap-2 ml-auto">
+            <div class="relative">
+                <select id="timeFilter" onchange="updateAllViews()" class="appearance-none bg-white border-2 border-orange-100 text-orange-900 py-2 pl-4 pr-10 rounded-xl font-bold text-sm focus:outline-none focus:border-orange-300 cursor-pointer">
+                    <option value="month">本月</option>
+                    <option value="quarter">本季</option>
+                    <option value="year" selected>本年度</option>
+                    <option value="all">全部期間</option>
+                </select>
+                <div class="pointer-events-none absolute inset-y-0 right-0 flex items-center px-3 text-orange-500">
+                    <i class="fa-solid fa-chevron-down text-xs"></i>
+                </div>
+            </div>
+            <button onclick="openModal()" class="bg-orange-500 hover:bg-orange-600 text-white w-10 h-10 rounded-xl flex items-center justify-center shadow-lg cute-btn cute-btn-primary">
+                <i class="fa-solid fa-plus text-lg"></i>
+            </button>
+        </div>
+    </header>
+
+    <!-- 主要內容區 -->
+    <main class="p-5 max-w-6xl mx-auto space-y-8 min-h-screen">
+        
+        <!-- 1. 概覽儀表板 -->
+        <div id="view-dashboard" class="view-section space-y-6 animate-fade-in">
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-5">
+                <div class="bg-white p-5 rounded-3xl card-shadow border border-orange-50 relative overflow-hidden">
+                    <div class="absolute -right-4 -top-4 w-24 h-24 bg-green-100 rounded-full opacity-50"></div>
+                    <p class="text-gray-500 text-xs font-bold mb-1">淨利潤 (Net Profit)</p>
+                    <h2 class="text-3xl font-bold text-gray-800" id="dash-net-profit">$0.00</h2>
+                    <div class="mt-2 text-xs font-bold text-green-600 flex items-center gap-1">
+                        <i class="fa-solid fa-arrow-trend-up"></i> <span id="dash-margin">0%</span> 利潤率
+                    </div>
+                </div>
+                <div class="bg-white p-5 rounded-3xl card-shadow border border-orange-50 relative overflow-hidden">
+                    <div class="absolute -right-4 -top-4 w-24 h-24 bg-blue-100 rounded-full opacity-50"></div>
+                    <p class="text-gray-500 text-xs font-bold mb-1">總收入 (Revenue)</p>
+                    <h2 class="text-3xl font-bold text-gray-800" id="dash-income">$0.00</h2>
+                    <div class="mt-2 text-xs font-bold text-blue-500"><i class="fa-solid fa-file-invoice"></i> 已收帳款</div>
+                </div>
+                <div class="bg-white p-5 rounded-3xl card-shadow border border-orange-50 relative overflow-hidden">
+                    <div class="absolute -right-4 -top-4 w-24 h-24 bg-red-100 rounded-full opacity-50"></div>
+                    <p class="text-gray-500 text-xs font-bold mb-1">總支出 (Expenses)</p>
+                    <h2 class="text-3xl font-bold text-gray-800" id="dash-expense">$0.00</h2>
+                    <div class="mt-2 text-xs font-bold text-red-500"><i class="fa-solid fa-receipt"></i> 營運成本</div>
+                </div>
+            </div>
+            <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                <div class="bg-white p-6 rounded-3xl card-shadow border border-orange-50">
+                    <h3 class="font-bold text-gray-700 mb-4 flex items-center gap-2"><i class="fa-solid fa-chart-column text-orange-400"></i> 收支趨勢</h3>
+                    <div class="h-64"><canvas id="trendChart"></canvas></div>
+                </div>
+                <div class="bg-white p-6 rounded-3xl card-shadow border border-orange-50">
+                    <h3 class="font-bold text-gray-700 mb-4 flex items-center gap-2"><i class="fa-solid fa-chart-pie text-orange-400"></i> 支出分佈</h3>
+                    <div class="h-64"><canvas id="expenseChart"></canvas></div>
+                </div>
+            </div>
+            <div class="bg-white rounded-3xl card-shadow border border-orange-50 overflow-hidden">
+                <div class="p-5 border-b border-gray-100"><h3 class="font-bold text-gray-700">最近帳目</h3></div>
+                <div id="recent-transactions" class="divide-y divide-gray-50"></div>
+            </div>
+        </div>
+
+        <!-- 2. 銀行與資產 -->
+        <div id="view-accounts" class="view-section hidden space-y-6 animate-fade-in">
+            <div class="flex justify-between items-end">
+                <div>
+                    <h2 class="text-2xl font-bold text-gray-800">資產管理</h2>
+                    <p class="text-sm text-gray-500">管理您的銀行戶口與應收應付帳款</p>
+                </div>
+                <button onclick="openAccountModal()" class="text-sm bg-blue-100 text-blue-600 px-4 py-2 rounded-xl font-bold hover:bg-blue-200 transition">+ 新增戶口</button>
+            </div>
+
+            <!-- 資產總覽 -->
+            <div class="bg-gradient-to-r from-gray-800 to-gray-700 rounded-3xl p-6 text-white card-shadow relative overflow-hidden">
+                <div class="absolute right-0 top-0 opacity-10 text-9xl transform translate-x-10 -translate-y-10"><i class="fa-solid fa-wallet"></i></div>
+                <p class="text-gray-300 text-sm font-bold mb-1">公司淨資產 (Net Assets)</p>
+                <h2 class="text-4xl font-bold tracking-wide mb-4" id="total-net-assets">$0.00</h2>
+                <div class="flex gap-6 text-sm">
+                    <div><span class="text-gray-400 block text-xs">流動資產</span><span class="font-bold text-green-400" id="total-assets">$0.00</span></div>
+                    <div><span class="text-gray-400 block text-xs">流動負債</span><span class="font-bold text-red-400" id="total-liabilities">$0.00</span></div>
+                </div>
+            </div>
+
+            <!-- 戶口列表 -->
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-5" id="accounts-list"></div>
+
+            <!-- AP/AR 區塊 -->
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-5">
+                <div class="bg-white p-5 rounded-3xl card-shadow border-l-4 border-green-400">
+                    <h3 class="font-bold text-gray-700 mb-2">應收帳款 (AR)</h3>
+                    <div class="text-2xl font-bold text-gray-800 mb-1" id="total-ar">$0.00</div>
+                    <p class="text-xs text-gray-400">客戶尚未支付的款項</p>
+                </div>
+                <div class="bg-white p-5 rounded-3xl card-shadow border-l-4 border-red-400">
+                    <h3 class="font-bold text-gray-700 mb-2">應付帳款 (AP)</h3>
+                    <div class="text-2xl font-bold text-gray-800 mb-1" id="total-ap">$0.00</div>
+                    <p class="text-xs text-gray-400">尚未支付給供應商的款項</p>
+                </div>
+            </div>
+
+            <!-- 待處理帳目清單 -->
+            <div class="bg-white rounded-3xl card-shadow border border-orange-50 overflow-hidden mt-6">
+                <div class="p-5 border-b border-gray-100 flex items-center gap-2">
+                    <i class="fa-solid fa-clock text-orange-500"></i>
+                    <h3 class="font-bold text-gray-700">待處理帳目 (Pending)</h3>
+                </div>
+                <div id="pending-list" class="divide-y divide-gray-50"></div>
+            </div>
+        </div>
+
+        <!-- 3. 財務報表 -->
+        <div id="view-reports" class="view-section hidden space-y-8 animate-fade-in">
+            <div class="bg-white p-6 rounded-3xl card-shadow">
+                <div class="flex items-center gap-3 mb-4 border-b border-gray-100 pb-3">
+                    <div class="w-10 h-10 bg-blue-100 rounded-full flex items-center justify-center text-blue-600"><i class="fa-solid fa-file-contract"></i></div>
+                    <div><h3 class="font-bold text-lg text-gray-800">損益表 (P&L)</h3><p class="text-xs text-gray-500">符合香港會計準則</p></div>
+                </div>
+                <table class="w-full report-table" id="pl-table"></table>
+            </div>
+            <div class="bg-white p-6 rounded-3xl card-shadow">
+                <div class="flex items-center gap-3 mb-4 border-b border-gray-100 pb-3">
+                    <div class="w-10 h-10 bg-purple-100 rounded-full flex items-center justify-center text-purple-600"><i class="fa-solid fa-scale-balanced"></i></div>
+                    <div><h3 class="font-bold text-lg text-gray-800">資產負債表 (Balance Sheet)</h3><p class="text-xs text-gray-500">截至選定日期的財務狀況</p></div>
+                </div>
+                <table class="w-full report-table" id="bs-table"></table>
+            </div>
+        </div>
+
+        <!-- 4. 智能規則設定 (NEW) -->
+        <div id="view-settings" class="view-section hidden space-y-6 animate-fade-in">
+            <div class="bg-white p-6 rounded-3xl card-shadow border border-orange-100">
+                <div class="flex items-center gap-3 mb-4">
+                    <div class="w-12 h-12 bg-yellow-100 rounded-2xl flex items-center justify-center text-yellow-600 text-xl">
+                        <i class="fa-solid fa-bolt"></i>
+                    </div>
+                    <div>
+                        <h2 class="text-xl font-bold text-gray-800">智能記帳規則</h2>
+                        <p class="text-sm text-gray-500">設定關鍵字，系統將自動為您分類交易。</p>
+                    </div>
+                </div>
+                
+                <!-- 新增規則表單 -->
+                <div class="bg-gray-50 p-4 rounded-2xl mb-6 border border-gray-100">
+                    <h4 class="font-bold text-sm text-gray-700 mb-3">新增規則</h4>
+                    <form id="rule-form" class="flex flex-col md:flex-row gap-3">
+                        <input type="text" id="rule-keyword" placeholder="關鍵字 (例如: PCCW)" class="flex-1 bg-white border border-gray-200 rounded-xl px-3 py-2 text-sm outline-none focus:border-orange-400" required>
+                        <select id="rule-category" class="flex-1 bg-white border border-gray-200 rounded-xl px-3 py-2 text-sm outline-none focus:border-orange-400"></select>
+                        <button type="submit" class="bg-orange-500 text-white px-4 py-2 rounded-xl font-bold text-sm hover:bg-orange-600 cute-btn">添加規則</button>
+                    </form>
+                </div>
+
+                <!-- 規則列表 -->
+                <div class="overflow-hidden">
+                    <table class="w-full text-sm">
+                        <thead class="bg-orange-50 text-orange-800">
+                            <tr>
+                                <th class="p-3 text-left rounded-l-xl">當描述包含...</th>
+                                <th class="p-3 text-left">自動歸類為...</th>
+                                <th class="p-3 text-right rounded-r-xl">操作</th>
+                            </tr>
+                        </thead>
+                        <tbody id="rules-list" class="divide-y divide-gray-100">
+                            <!-- JS 生成 -->
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+
+    </main>
+
+    <!-- 手機底部導航 -->
+    <nav class="md:hidden fixed bottom-0 left-0 w-full bg-white border-t border-gray-100 flex justify-around py-3 px-2 z-40 pb-safe">
+        <button onclick="switchView('dashboard')" class="nav-item active-nav flex flex-col items-center gap-1 w-1/4 text-gray-400"><i class="fa-solid fa-chart-pie text-xl"></i><span class="text-[10px] font-bold">概覽</span></button>
+        <button onclick="switchView('accounts')" class="nav-item flex flex-col items-center gap-1 w-1/4 text-gray-400"><i class="fa-solid fa-wallet text-xl"></i><span class="text-[10px] font-bold">資產</span></button>
+        <button onclick="switchView('reports')" class="nav-item flex flex-col items-center gap-1 w-1/4 text-gray-400"><i class="fa-solid fa-file-invoice text-xl"></i><span class="text-[10px] font-bold">報表</span></button>
+        <button onclick="switchView('settings')" class="nav-item flex flex-col items-center gap-1 w-1/4 text-gray-400"><i class="fa-solid fa-wand-magic-sparkles text-xl"></i><span class="text-[10px] font-bold">設定</span></button>
+    </nav>
+
+    <!-- 記帳 Modal -->
+    <div id="modal" class="fixed inset-0 z-50 hidden">
+        <div class="absolute inset-0 bg-black/40 backdrop-blur-sm transition-opacity" onclick="closeModal()"></div>
+        <div class="absolute bottom-0 md:top-1/2 md:left-1/2 md:transform md:-translate-x-1/2 md:-translate-y-1/2 w-full md:w-[500px] bg-white md:rounded-3xl rounded-t-3xl shadow-2xl overflow-hidden max-h-[90vh] flex flex-col transition-transform duration-300 translate-y-full md:translate-y-0" id="modal-panel">
+            <div class="bg-orange-400 p-4 flex justify-between items-center text-white">
+                <h3 class="font-bold text-lg"><i class="fa-solid fa-pen-nib mr-2"></i>新增帳目</h3>
+                <button onclick="closeModal()" class="w-8 h-8 bg-white/20 rounded-full flex items-center justify-center hover:bg-white/30"><i class="fa-solid fa-xmark"></i></button>
+            </div>
+            <div class="p-6 overflow-y-auto flex-1">
+                <form id="transaction-form" class="space-y-4">
+                    <!-- 圖片上傳區 (保持不變) -->
+                    <div class="relative group">
+                        <input type="file" id="receipt-upload" accept="image/*" capture="environment" class="hidden" onchange="handleAIAnalysis(this)">
+                        <label for="receipt-upload" class="flex flex-col items-center justify-center w-full h-20 border-2 border-dashed border-orange-300 rounded-2xl bg-orange-50 cursor-pointer hover:bg-orange-100 transition overflow-hidden relative">
+                            <div id="upload-placeholder" class="text-center"><i class="fa-solid fa-camera text-xl text-orange-400 mb-1"></i><p class="text-xs text-orange-600 font-bold">拍照 / 上傳單據 (AI 識別)</p></div>
+                            <img id="preview-img" class="absolute w-full h-full object-cover hidden opacity-50">
+                            <div id="scan-overlay" class="absolute inset-0 hidden bg-black/10 z-10"><div class="scan-line"></div><div class="absolute inset-0 flex items-center justify-center"><span class="bg-black/70 text-white text-xs px-3 py-1 rounded-full font-bold animate-pulse">AI 分析中...</span></div></div>
+                        </label>
+                    </div>
+
+                    <div class="grid grid-cols-2 gap-2 bg-gray-100 p-1 rounded-xl">
+                        <button type="button" class="type-btn py-2 rounded-lg text-sm font-bold text-gray-500 transition bg-white shadow-sm text-red-500" onclick="setType('expense')" id="btn-expense">支出</button>
+                        <button type="button" class="type-btn py-2 rounded-lg text-sm font-bold text-gray-500 transition" onclick="setType('income')" id="btn-income">收入</button>
+                    </div>
+                    <input type="hidden" id="t-type" value="expense">
+                    
+                    <!-- NEW: 貨幣與金額 -->
+                    <div class="bg-blue-50 p-3 rounded-xl border border-blue-100">
+                        <div class="flex gap-2 mb-2">
+                            <div class="w-1/3">
+                                <label class="block text-[10px] font-bold text-blue-600 mb-1">貨幣</label>
+                                <select id="t-currency" onchange="updateCurrencyUI()" class="w-full bg-white border border-blue-200 rounded-lg px-2 py-1.5 text-sm font-bold text-gray-700 outline-none">
+                                    <option value="HKD">HKD (港幣)</option>
+                                    <option value="USD">USD (美元)</option>
+                                    <option value="CNY">CNY (人民幣)</option>
+                                    <option value="JPY">JPY (日圓)</option>
+                                    <option value="GBP">GBP (英鎊)</option>
+                                </select>
+                            </div>
+                            <div class="w-2/3">
+                                <label class="block text-[10px] font-bold text-blue-600 mb-1">金額 (原幣)</label>
+                                <input type="number" id="t-amount-original" step="0.01" oninput="calculateHKD()" class="w-full bg-white border border-blue-200 rounded-lg px-3 py-1.5 outline-none font-bold text-gray-700 text-sm" placeholder="0.00" required>
+                            </div>
+                        </div>
+                        
+                        <!-- 匯率輸入 (非 HKD 時顯示) -->
+                        <div id="exchange-rate-group" class="hidden flex gap-2 items-center border-t border-blue-200 pt-2 mt-2">
+                            <div class="flex-1">
+                                <label class="block text-[10px] font-bold text-gray-500">匯率 (對 HKD)</label>
+                                <input type="number" id="t-rate" step="0.0001" oninput="calculateHKD()" class="w-full bg-white border border-gray-200 rounded-lg px-2 py-1 text-xs">
+                            </div>
+                            <div class="flex-1 text-right">
+                                <label class="block text-[10px] font-bold text-gray-500">折合港幣</label>
+                                <div class="font-bold text-blue-600 text-lg" id="t-amount-hkd-preview">$0.00</div>
+                            </div>
+                        </div>
+                        <input type="hidden" id="t-amount-hkd"> <!-- 最終存入系統的 HKD 金額 -->
+                    </div>
+
+                    <div>
+                        <label class="block text-xs font-bold text-gray-500 mb-1">日期</label>
+                        <input type="date" id="t-date" class="w-full bg-gray-50 border border-gray-200 rounded-xl px-3 py-2 outline-none focus:border-orange-400 font-bold text-gray-700">
+                    </div>
+                    
+                    <div class="relative">
+                        <label class="block text-xs font-bold text-gray-500 mb-1">發單公司 / 描述</label>
+                        <input type="text" id="t-vendor" oninput="checkSmartRules()" class="w-full bg-gray-50 border border-gray-200 rounded-xl px-3 py-2 outline-none focus:border-orange-400" placeholder="例如：PCCW, Adobe...">
+                        <!-- 智能規則提示 -->
+                        <div id="smart-rule-toast" class="absolute right-2 top-8 hidden smart-tag bg-yellow-100 text-yellow-700 text-[10px] px-2 py-1 rounded-full font-bold border border-yellow-200 flex items-center gap-1">
+                            <i class="fa-solid fa-wand-magic-sparkles"></i> 自動分類
+                        </div>
+                    </div>
+
+                    <div class="grid grid-cols-2 gap-4">
+                        <div><label class="block text-xs font-bold text-gray-500 mb-1">分類</label><select id="t-category" class="w-full bg-gray-50 border border-gray-200 rounded-xl px-3 py-2 outline-none focus:border-orange-400 appearance-none"></select></div>
+                        <div><label class="block text-xs font-bold text-gray-500 mb-1">支付/存入帳戶</label><select id="t-account" class="w-full bg-gray-50 border border-gray-200 rounded-xl px-3 py-2 outline-none focus:border-orange-400 appearance-none"></select></div>
+                    </div>
+                    <div>
+                        <label class="block text-xs font-bold text-gray-500 mb-1">狀態</label>
+                        <div class="flex gap-4 items-center mt-1">
+                            <label class="flex items-center gap-2 cursor-pointer"><input type="radio" name="status" value="paid" checked class="accent-orange-500 w-4 h-4"><span class="text-sm">已完成</span></label>
+                            <label class="flex items-center gap-2 cursor-pointer"><input type="radio" name="status" value="pending" class="accent-orange-500 w-4 h-4"><span class="text-sm" id="status-pending-text">未付 (應付帳款)</span></label>
+                        </div>
+                    </div>
+                    <button type="submit" class="w-full bg-orange-500 hover:bg-orange-600 text-white font-bold py-3 rounded-xl shadow-lg cute-btn cute-btn-primary mt-4"><i class="fa-solid fa-check mr-2"></i>確認保存</button>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <!-- 新增帳戶 Modal -->
+    <div id="account-modal" class="fixed inset-0 z-50 hidden flex items-center justify-center px-4">
+        <div class="absolute inset-0 bg-black/40 backdrop-blur-sm" onclick="document.getElementById('account-modal').classList.add('hidden')"></div>
+        <div class="bg-white w-full max-w-sm rounded-3xl shadow-2xl z-10 p-6 animate-fade-in relative">
+            <h3 class="font-bold text-lg mb-4 text-gray-800">新增銀行/現金帳戶</h3>
+            <form id="account-form" class="space-y-4">
+                <div><label class="block text-xs font-bold text-gray-500 mb-1">帳戶名稱</label><input type="text" id="acc-name" placeholder="例如：匯豐商業理財" class="w-full bg-gray-50 border border-gray-200 rounded-xl px-3 py-2 outline-none focus:border-orange-400" required></div>
+                <div><label class="block text-xs font-bold text-gray-500 mb-1">帳戶類型</label><select id="acc-type" class="w-full bg-gray-50 border border-gray-200 rounded-xl px-3 py-2 outline-none focus:border-orange-400"><option value="bank">銀行往來戶口</option><option value="savings">銀行儲蓄戶口</option><option value="cash">零用現金</option><option value="credit">商業信用卡</option></select></div>
+                <div><label class="block text-xs font-bold text-gray-500 mb-1">初始餘額 (HKD)</label><input type="number" id="acc-balance" value="0" class="w-full bg-gray-50 border border-gray-200 rounded-xl px-3 py-2 outline-none focus:border-orange-400" required></div>
+                <div class="flex gap-3 pt-2"><button type="button" onclick="document.getElementById('account-modal').classList.add('hidden')" class="flex-1 bg-gray-100 text-gray-600 font-bold py-2 rounded-xl">取消</button><button type="submit" class="flex-1 bg-blue-500 text-white font-bold py-2 rounded-xl cute-btn">建立</button></div>
+            </form>
+        </div>
+    </div>
+
+    <script>
+        // --- 數據與初始化 ---
+        const defaultAccounts = [
+            { id: 'acc_1', name: '公司現金', type: 'cash', balance: 5000 },
+            { id: 'acc_2', name: '匯豐商業戶口', type: 'bank', balance: 50000 }
+        ];
+
+        // 預設智能規則
+        const defaultRules = [
+            { id: 1, keyword: 'PCCW', category: '水電煤/通訊', type: 'expense' },
+            { id: 2, keyword: 'Adobe', category: '辦公用品/軟件', type: 'expense' },
+            { id: 3, keyword: 'Uber', category: '交通/旅費', type: 'expense' },
+            { id: 4, keyword: 'Apple', category: '辦公用品/軟件', type: 'expense' },
+            { id: 5, keyword: '7-Eleven', category: '雜項', type: 'expense' }
+        ];
+
+        // 預設匯率 (實際應用應接 API，這裡模擬)
+        const defaultRates = { HKD: 1, USD: 7.80, CNY: 1.10, JPY: 0.052, GBP: 9.80 };
+
+        let data = { transactions: [], accounts: defaultAccounts, rules: defaultRules };
+        try { const saved = localStorage.getItem('smartbiz_data_v3'); if (saved) data = JSON.parse(saved); } catch (e) { console.error(e); }
+
+        // 確保舊數據有 rules 欄位
+        if (!data.rules) data.rules = defaultRules;
+
+        const categories = {
+            expense: ['進貨成本', '租金', '薪資', '交通/旅費', '水電煤/通訊', '推廣/廣告', '辦公用品/軟件', '維修保養', '稅務/牌照', '雜項'],
+            income: ['產品銷售', '服務收入', '利息收入', '其他收入']
+        };
+
+        let currentReceiptBase64 = null;
+        let chartInstances = {};
+
+        function init() {
+            document.getElementById('t-date').valueAsDate = new Date();
+            updateCategoryOptions();
+            updateAccountOptions();
+            updateRuleList();
+            updateRuleCategoryOptions();
+            updateAllViews();
+        }
+
+        function saveData() {
+            try { localStorage.setItem('smartbiz_data_v3', JSON.stringify(data)); updateAllViews(); } catch (e) { alert("儲存空間不足"); }
+        }
+
+        function updateAllViews() {
+            const timeFilter = document.getElementById('timeFilter').value;
+            const filteredTrans = filterTransactionsByTime(data.transactions, timeFilter);
+            const financials = calculateFinancials(filteredTrans);
+            
+            updateDashboard(financials, filteredTrans);
+            updateAccountsView();
+            updateReports(financials);
+        }
+
+        function filterTransactionsByTime(trans, filter) {
+            const now = new Date();
+            const currentYear = now.getFullYear();
+            const currentMonth = now.getMonth();
+            return trans.filter(t => {
+                const d = new Date(t.date);
+                if (filter === 'all') return true;
+                if (filter === 'year') return d.getFullYear() === currentYear;
+                if (filter === 'month') return d.getFullYear() === currentYear && d.getMonth() === currentMonth;
+                if (filter === 'quarter') return d.getFullYear() === currentYear && Math.floor(d.getMonth() / 3) === Math.floor(currentMonth / 3);
+                return true;
+            });
+        }
+
+        function calculateFinancials(trans) {
+            let income = 0, expense = 0, ap = 0, ar = 0;
+            const catBreakdown = {};
+            trans.forEach(t => {
+                // 注意：這裡使用 HKD 金額計算
+                if (t.type === 'income') {
+                    income += t.amountHKD;
+                    if (t.status === 'pending') ar += t.amountHKD;
+                } else {
+                    expense += t.amountHKD;
+                    if (t.status === 'pending') ap += t.amountHKD;
+                    catBreakdown[t.category] = (catBreakdown[t.category] || 0) + t.amountHKD;
+                }
+            });
+            return { income, expense, net: income - expense, ap, ar, catBreakdown };
+        }
+
+        // --- 視圖更新 ---
+        function updateDashboard(fin, trans) {
+            document.getElementById('dash-income').innerText = formatCurrency(fin.income);
+            document.getElementById('dash-expense').innerText = formatCurrency(fin.expense);
+            document.getElementById('dash-net-profit').innerText = formatCurrency(fin.net);
+            document.getElementById('dash-margin').innerText = (fin.income > 0 ? ((fin.net / fin.income) * 100).toFixed(1) : 0) + '%';
+
+            const list = document.getElementById('recent-transactions');
+            list.innerHTML = '';
+            trans.sort((a,b) => new Date(b.date) - new Date(a.date)).slice(0, 5).forEach(t => {
+                const isInc = t.type === 'income';
+                // 顯示原幣種 (如果有)
+                let amountDisplay = formatCurrency(t.amountHKD);
+                if (t.currency && t.currency !== 'HKD') {
+                    amountDisplay = `${formatCurrency(t.amountHKD)} <span class="text-[10px] text-gray-400 block text-right">(${t.currency} ${t.amountOriginal})</span>`;
+                }
+
+                list.innerHTML += `
+                    <div class="p-4 flex justify-between items-center hover:bg-gray-50">
+                        <div class="flex items-center gap-3">
+                            <div class="w-10 h-10 rounded-full flex items-center justify-center ${isInc ? 'bg-green-100 text-green-600' : 'bg-red-100 text-red-500'}"><i class="fa-solid ${isInc ? 'fa-arrow-down' : 'fa-arrow-up'} transform rotate-45"></i></div>
+                            <div><div class="font-bold text-gray-800 text-sm">${t.vendor || t.category}</div><div class="text-xs text-gray-400">${t.date} · ${t.status === 'pending' ? '<span class="text-orange-500">未付</span>' : '已付'}</div></div>
+                        </div>
+                        <div class="font-bold ${isInc ? 'text-green-600' : 'text-gray-800'} text-right">${isInc ? '+' : '-'}${amountDisplay}</div>
+                    </div>`;
+            });
+            updateCharts(fin.catBreakdown, trans);
+        }
+
+        function updateCharts(breakdown, trans) {
+            const ctxPie = document.getElementById('expenseChart').getContext('2d');
+            if (chartInstances.pie) chartInstances.pie.destroy();
+            chartInstances.pie = new Chart(ctxPie, { type: 'doughnut', data: { labels: Object.keys(breakdown), datasets: [{ data: Object.values(breakdown), backgroundColor: ['#FCA5A5', '#FDBA74', '#FCD34D', '#86EFAC', '#93C5FD', '#C4B5FD'], borderWidth: 0 }] }, options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { position: 'right', labels: { boxWidth: 10 } } } } });
+
+            const ctxLine = document.getElementById('trendChart').getContext('2d');
+            if (chartInstances.line) chartInstances.line.destroy();
+            const sorted = [...trans].reverse().slice(-10);
+            chartInstances.line = new Chart(ctxLine, { type: 'line', data: { labels: sorted.map(t => t.date.substring(5)), datasets: [{ label: '金額 (HKD)', data: sorted.map(t => t.type === 'income' ? t.amountHKD : -t.amountHKD), borderColor: '#F97316', backgroundColor: 'rgba(249, 115, 22, 0.1)', fill: true, tension: 0.4 }] }, options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } }, scales: { x: { grid: { display: false } } } } });
+        }
+
+        function updateAccountsView() {
+            const list = document.getElementById('accounts-list');
+            list.innerHTML = '';
+            let totalBankAssets = 0, totalLiabilities = 0;
+            
+            data.accounts.forEach(acc => {
+                if (acc.balance > 0) totalBankAssets += parseFloat(acc.balance);
+                else totalLiabilities += Math.abs(parseFloat(acc.balance));
+                const icon = acc.type === 'cash' ? 'fa-coins' : (acc.type === 'credit' ? 'fa-credit-card' : 'fa-building-columns');
+                list.innerHTML += `
+                    <div class="bg-white p-5 rounded-3xl card-shadow border border-gray-100 flex justify-between items-center">
+                        <div class="flex items-center gap-4"><div class="w-12 h-12 bg-gray-100 rounded-2xl flex items-center justify-center text-gray-600 text-xl"><i class="fa-solid ${icon}"></i></div><div><div class="font-bold text-gray-800">${acc.name}</div><div class="text-xs text-gray-400 uppercase">${acc.type}</div></div></div>
+                        <div class="text-right"><div class="font-bold text-lg ${acc.balance < 0 ? 'text-red-500' : 'text-gray-800'}">${formatCurrency(acc.balance)}</div></div>
+                    </div>`;
+            });
+
+            let totalAR = 0, totalAP = 0;
+            const pendingList = document.getElementById('pending-list');
+            pendingList.innerHTML = ''; 
+
+            data.transactions.forEach(t => {
+                if (t.status === 'pending') {
+                    if (t.type === 'income') totalAR += t.amountHKD;
+                    else totalAP += t.amountHKD;
+
+                    const isInc = t.type === 'income';
+                    const accName = data.accounts.find(a => a.id === t.accountId)?.name || '未知帳戶';
+                    
+                    // 顯示原幣
+                    let amountStr = formatCurrency(t.amountHKD);
+                    if(t.currency !== 'HKD') amountStr += ` <span class="text-xs text-gray-400">(${t.currency} ${t.amountOriginal})</span>`;
+
+                    pendingList.innerHTML += `
+                        <div class="p-4 flex justify-between items-center hover:bg-orange-50 transition">
+                            <div class="flex gap-3 items-center">
+                                <div class="w-2 h-10 rounded-full ${isInc ? 'bg-green-400' : 'bg-red-400'}"></div>
+                                <div>
+                                    <div class="font-bold text-gray-800 text-sm">${t.vendor || t.category}</div>
+                                    <div class="text-xs text-gray-500">${t.date} · 預定由 ${accName} ${isInc ? '存入' : '支付'}</div>
+                                </div>
+                            </div>
+                            <div class="flex flex-col items-end gap-1">
+                                <div class="font-bold ${isInc ? 'text-green-600' : 'text-red-500'} text-right text-sm">${amountStr}</div>
+                                <button onclick="settleTransaction(${t.id})" class="bg-gray-800 text-white text-xs px-3 py-1.5 rounded-lg font-bold hover:bg-gray-700 cute-btn">
+                                    ${isInc ? '確認收款' : '立即支付'}
+                                </button>
+                            </div>
+                        </div>
+                    `;
+                }
+            });
+
+            if (pendingList.innerHTML === '') pendingList.innerHTML = '<div class="p-8 text-center text-gray-400 text-sm">目前沒有待處理的帳目</div>';
+
+            document.getElementById('total-ar').innerText = formatCurrency(totalAR);
+            document.getElementById('total-ap').innerText = formatCurrency(totalAP);
+            
+            const totalAssets = totalBankAssets + totalAR;
+            const totalLiab = totalLiabilities + totalAP;
+            document.getElementById('total-assets').innerText = formatCurrency(totalAssets);
+            document.getElementById('total-liabilities').innerText = formatCurrency(totalLiab);
+            document.getElementById('total-net-assets').innerText = formatCurrency(totalAssets - totalLiab);
+        }
+
+        function settleTransaction(id) {
+            if(!confirm('確認將此帳目標記為已完成？金額將變動。')) return;
+            const t = data.transactions.find(x => x.id === id);
+            if (t) {
+                t.status = 'paid';
+                const acc = data.accounts.find(a => a.id === t.accountId);
+                if (acc) {
+                    if (t.type === 'income') acc.balance = parseFloat(acc.balance) + t.amountHKD;
+                    else acc.balance = parseFloat(acc.balance) - t.amountHKD;
+                }
+                saveData();
+                alert('已成功結算！');
+            }
+        }
+
+        function updateReports(fin) {
+            const plTable = document.getElementById('pl-table');
+            plTable.innerHTML = `<tr><th>項目</th><th class="text-right">金額 (HKD)</th></tr><tr><td>營業收入</td><td class="text-right font-bold text-gray-800">${formatCurrency(fin.income)}</td></tr><tr><td>銷售成本 <span class="text-xs text-gray-400">*模擬</span></td><td class="text-right text-red-400">(${formatCurrency(fin.expense * 0.3)})</td></tr><tr class="bg-gray-50"><td class="font-bold">毛利</td><td class="text-right font-bold">${formatCurrency(fin.income - (fin.expense * 0.3))}</td></tr><tr><td>營運開支</td><td class="text-right text-red-400">(${formatCurrency(fin.expense * 0.7)})</td></tr><tr class="bg-orange-50"><td class="font-bold text-orange-900">淨利潤</td><td class="text-right font-bold text-orange-900">${formatCurrency(fin.net)}</td></tr>`;
+
+            const assets = parseFloat(document.getElementById('total-assets').innerText.replace(/[$,]/g, ''));
+            const liab = parseFloat(document.getElementById('total-liabilities').innerText.replace(/[$,]/g, ''));
+            const bsTable = document.getElementById('bs-table');
+            bsTable.innerHTML = `<tr><th>資產</th><th class="text-right">金額</th></tr><tr><td>銀行及現金</td><td class="text-right">${formatCurrency(assets - parseFloat(document.getElementById('total-ar').innerText.replace(/[$,]/g, '')))}</td></tr><tr><td>應收帳款</td><td class="text-right">${document.getElementById('total-ar').innerText}</td></tr><tr class="bg-green-50"><td class="font-bold">資產總值</td><td class="text-right font-bold">${formatCurrency(assets)}</td></tr><tr><th class="pt-4">負債</th><th class="pt-4 text-right"></th></tr><tr><td>應付帳款</td><td class="text-right">${document.getElementById('total-ap').innerText}</td></tr><tr class="bg-red-50"><td class="font-bold">負債總值</td><td class="text-right font-bold">${formatCurrency(liab)}</td></tr><tr class="bg-gray-100"><td class="font-bold">權益</td><td class="text-right font-bold">${formatCurrency(assets - liab)}</td></tr>`;
+        }
+
+        // --- NEW: 多幣種邏輯 ---
+        function updateCurrencyUI() {
+            const curr = document.getElementById('t-currency').value;
+            const rateGroup = document.getElementById('exchange-rate-group');
+            const rateInput = document.getElementById('t-rate');
+            
+            if (curr === 'HKD') {
+                rateGroup.classList.add('hidden');
+                rateInput.value = 1;
+            } else {
+                rateGroup.classList.remove('hidden');
+                rateInput.value = defaultRates[curr] || 1;
+            }
+            calculateHKD();
+        }
+
+        function calculateHKD() {
+            const original = parseFloat(document.getElementById('t-amount-original').value) || 0;
+            const rate = parseFloat(document.getElementById('t-rate').value) || 1;
+            const hkd = original * rate;
+            document.getElementById('t-amount-hkd').value = hkd;
+            document.getElementById('t-amount-hkd-preview').innerText = formatCurrency(hkd);
+        }
+
+        // --- NEW: 智能規則邏輯 ---
+        function checkSmartRules() {
+            const vendor = document.getElementById('t-vendor').value.toLowerCase();
+            const toast = document.getElementById('smart-rule-toast');
+            
+            // 尋找匹配規則
+            const match = data.rules.find(r => vendor.includes(r.keyword.toLowerCase()));
+            
+            if (match) {
+                // 自動設置分類
+                const catSelect = document.getElementById('t-category');
+                
+                // 如果當前類型不符，先切換類型
+                if (document.getElementById('t-type').value !== match.type) {
+                    setType(match.type);
+                }
+                
+                catSelect.value = match.category;
+                
+                // 顯示提示
+                toast.classList.remove('hidden');
+                setTimeout(() => toast.classList.add('hidden'), 3000);
+            }
+        }
+
+        function updateRuleList() {
+            const list = document.getElementById('rules-list');
+            list.innerHTML = '';
+            data.rules.forEach((r, index) => {
+                list.innerHTML += `
+                    <tr class="group hover:bg-orange-50 transition">
+                        <td class="p-3 font-bold text-gray-700">"${r.keyword}"</td>
+                        <td class="p-3"><span class="bg-white border border-gray-200 px-2 py-1 rounded-lg text-xs font-bold text-gray-600">${r.category}</span></td>
+                        <td class="p-3 text-right">
+                            <button onclick="deleteRule(${index})" class="text-gray-300 hover:text-red-500 transition"><i class="fa-solid fa-trash"></i></button>
+                        </td>
+                    </tr>
+                `;
+            });
+        }
+
+        function deleteRule(index) {
+            if(confirm('刪除此規則？')) {
+                data.rules.splice(index, 1);
+                saveData();
+                updateRuleList();
+            }
+        }
+
+        function updateRuleCategoryOptions() {
+            const select = document.getElementById('rule-category');
+            select.innerHTML = '';
+            // 合併所有分類供規則選擇
+            const allCats = [...categories.expense, ...categories.income];
+            allCats.forEach(c => {
+                const opt = document.createElement('option');
+                opt.value = c;
+                opt.innerText = c;
+                select.appendChild(opt);
+            });
+        }
+
+        // --- 通用表單邏輯 ---
+        function setType(type) {
+            document.getElementById('t-type').value = type;
+            document.getElementById('btn-expense').className = type === 'expense' ? 'type-btn flex-1 py-2 rounded-lg text-sm font-bold transition bg-white shadow-sm text-red-500' : 'type-btn flex-1 py-2 rounded-lg text-sm font-bold text-gray-400 hover:bg-gray-200 transition';
+            document.getElementById('btn-income').className = type === 'income' ? 'type-btn flex-1 py-2 rounded-lg text-sm font-bold transition bg-white shadow-sm text-green-600' : 'type-btn flex-1 py-2 rounded-lg text-sm font-bold text-gray-400 hover:bg-gray-200 transition';
+            document.getElementById('status-pending-text').innerText = type === 'expense' ? '未付 (應付帳款)' : '未收 (應收帳款)';
+            updateCategoryOptions();
+        }
+
+        function updateCategoryOptions() {
+            const type = document.getElementById('t-type').value;
+            const select = document.getElementById('t-category');
+            select.innerHTML = '';
+            categories[type].forEach(c => { const opt = document.createElement('option'); opt.value = c; opt.innerText = c; select.appendChild(opt); });
+        }
+
+        function updateAccountOptions() {
+            const select = document.getElementById('t-account');
+            select.innerHTML = '';
+            data.accounts.forEach(acc => { const opt = document.createElement('option'); opt.value = acc.id; opt.innerText = acc.name; select.appendChild(opt); });
+        }
+
+        function handleAIAnalysis(input) {
+            if (input.files && input.files[0]) {
+                const file = input.files[0];
+                const reader = new FileReader();
+                reader.onload = function(e) {
+                    const img = document.getElementById('preview-img');
+                    img.src = e.target.result;
+                    img.classList.remove('hidden');
+                    document.getElementById('upload-placeholder').classList.add('hidden');
+                    document.getElementById('scan-overlay').classList.remove('hidden');
+                    compressImage(e.target.result, (base64) => { currentReceiptBase64 = base64; });
+                };
+                reader.readAsDataURL(file);
+                setTimeout(() => {
+                    document.getElementById('scan-overlay').classList.add('hidden');
+                    // 模擬 AI 識別
+                    const mockAmount = (Math.random() * 500 + 100).toFixed(2);
+                    const mockVendors = ['HKTV Mall', '7-Eleven', 'Uber', 'Apple Store', 'PCCW'];
+                    const mockVendor = mockVendors[Math.floor(Math.random() * mockVendors.length)];
+                    
+                    document.getElementById('t-amount-original').value = mockAmount;
+                    document.getElementById('t-vendor').value = mockVendor;
+                    document.getElementById('t-date').valueAsDate = new Date();
+                    
+                    calculateHKD(); // 觸發計算
+                    checkSmartRules(); // 觸發智能規則
+                    
+                    alert(`✨ AI 分析完成！\n已識別：\n公司: ${mockVendor}\n金額: ${mockAmount}`);
+                }, 1500);
+            }
+        }
+
+        function compressImage(src, callback) {
+            const img = new Image();
+            img.src = src;
+            img.onload = function() {
+                const canvas = document.createElement('canvas');
+                const ctx = canvas.getContext('2d');
+                const MAX_WIDTH = 800;
+                let width = img.width;
+                let height = img.height;
+                if (width > MAX_WIDTH) { height *= MAX_WIDTH / width; width = MAX_WIDTH; }
+                canvas.width = width;
+                canvas.height = height;
+                ctx.drawImage(img, 0, 0, width, height);
+                callback(canvas.toDataURL('image/jpeg', 0.6));
+            };
+        }
+
+        // 提交交易
+        document.getElementById('transaction-form').addEventListener('submit', (e) => {
+            e.preventDefault();
+            const amountOriginal = parseFloat(document.getElementById('t-amount-original').value);
+            const amountHKD = parseFloat(document.getElementById('t-amount-hkd').value);
+            const currency = document.getElementById('t-currency').value;
+            const rate = parseFloat(document.getElementById('t-rate').value);
+            
+            const type = document.getElementById('t-type').value;
+            const accId = document.getElementById('t-account').value;
+            const status = document.querySelector('input[name="status"]:checked').value;
+            
+            const newTrans = { 
+                id: Date.now(), 
+                type: type, 
+                date: document.getElementById('t-date').value, 
+                amountOriginal: amountOriginal,
+                amountHKD: amountHKD, // 系統主要運算使用 HKD
+                currency: currency,
+                rate: rate,
+                category: document.getElementById('t-category').value, 
+                vendor: document.getElementById('t-vendor').value, 
+                accountId: accId, 
+                status: status, 
+                receipt: currentReceiptBase64 
+            };
+            
+            if (status === 'paid') {
+                const acc = data.accounts.find(a => a.id === accId);
+                if (acc) { 
+                    // 帳戶餘額以 HKD 計算
+                    if (type === 'income') acc.balance = parseFloat(acc.balance) + amountHKD; 
+                    else acc.balance = parseFloat(acc.balance) - amountHKD; 
+                }
+            }
+            data.transactions.push(newTrans);
+            saveData();
+            closeModal();
+            e.target.reset();
+            // 重置 UI
+            document.getElementById('t-currency').value = 'HKD';
+            updateCurrencyUI();
+            currentReceiptBase64 = null;
+            document.getElementById('preview-img').classList.add('hidden');
+            document.getElementById('upload-placeholder').classList.remove('hidden');
+            init();
+        });
+
+        // 提交新規則
+        document.getElementById('rule-form').addEventListener('submit', (e) => {
+            e.preventDefault();
+            const keyword = document.getElementById('rule-keyword').value;
+            const category = document.getElementById('rule-category').value;
+            // 簡單判斷類型 (預設支出，若分類在收入列表中則為收入)
+            const type = categories.income.includes(category) ? 'income' : 'expense';
+            
+            data.rules.push({ id: Date.now(), keyword, category, type });
+            saveData();
+            updateRuleList();
+            document.getElementById('rule-keyword').value = '';
+            alert('規則已添加！下次輸入 "' + keyword + '" 時將自動分類。');
+        });
+
+        document.getElementById('account-form').addEventListener('submit', (e) => {
+            e.preventDefault();
+            const newAcc = { id: 'acc_' + Date.now(), name: document.getElementById('acc-name').value, type: document.getElementById('acc-type').value, balance: parseFloat(document.getElementById('acc-balance').value) };
+            data.accounts.push(newAcc);
+            saveData();
+            document.getElementById('account-modal').classList.add('hidden');
+            updateAccountOptions();
+        });
+
+        function formatCurrency(num) { return '$' + parseFloat(num).toLocaleString('en-US', {minimumFractionDigits: 2, maximumFractionDigits: 2}); }
+        function switchView(viewId) {
+            document.querySelectorAll('.view-section').forEach(el => el.classList.add('hidden'));
+            document.getElementById('view-' + viewId).classList.remove('hidden');
+            document.querySelectorAll('.nav-item').forEach(el => { el.classList.remove('active-nav', 'bg-orange-50', 'text-orange-600'); el.classList.add('text-gray-600'); });
+            event.currentTarget.classList.add('active-nav', 'bg-orange-50', 'text-orange-600');
+            event.currentTarget.classList.remove('text-gray-600');
+        }
+        function openModal() { document.getElementById('modal').classList.remove('hidden'); document.getElementById('modal-panel').classList.remove('translate-y-full'); }
+        function closeModal() { document.getElementById('modal-panel').classList.add('translate-y-full'); setTimeout(() => { document.getElementById('modal').classList.add('hidden'); }, 300); }
+        function openAccountModal() { document.getElementById('account-modal').classList.remove('hidden'); }
+        init();
+    </script>
+</body>
+</html>
